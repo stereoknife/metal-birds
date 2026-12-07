@@ -1,91 +1,53 @@
 using UnityEngine;
 
 
-
 public class SystemController : MonoBehaviour
 {
-    //const string ON = "BaseLayer.on";
-    //const string OFF = "BaseLayer.off";
-    //const string BLINK = "BaseLayer.blinking";
-    const string ON = "on";
-    const string OFF = "off";
-    const string BLINK = "blinking";
+    [SerializeField] private ElectricsController electrics = new ElectricsController();
+    [SerializeField] private FuelController fuel = new FuelController();
 
+    // Unity cannot serialize a list of interface references directly.
+    // Assign components implementing IElectricalConsumer in priority order.
+    [SerializeField] private MonoBehaviour[] electricalConsumers = new MonoBehaviour[0];
 
-    [SerializeField] private Animated battAnim;
-    [SerializeField] private Animated apuAnim;
-    [SerializeField] private Animated armAnim;
-    [SerializeField] private Animated battLight;
-    [SerializeField] private Animated apuLight;
+    public ElectricsController Electrics => electrics;
+    public FuelController Fuel => fuel;
 
-    [SerializeField] private Switch battSwitch;
-    [SerializeField] private Switch apuSwitch;
-    [SerializeField] private Switch armSwitch;
+    private bool initialized;
 
-
-
-    //state variables
-    private bool batt = false;
-    private bool apu = false;
-    private bool arm = false;
-
-    public void OnEnable()
+    private void OnEnable()
     {
-        //Connecting Switches
-        if (battSwitch != null)
-            battSwitch.OnSwitchPressed += OnBattSwitchPressedHandler;
-        if (apuSwitch != null)
-            apuSwitch.OnSwitchPressed += OnAPUSwitchPressedHandler;
-        if (armSwitch != null)
-            armSwitch.OnSwitchPressed += OnARMSwitchPressedHandler;
-        // Don't forget to unsubscribe in OnDisable
-    }
-
-    private void Start()
-    {
-        // Initialize both battery visuals to the off frame.
-        if (battAnim != null) battAnim.ChangeAnimationState(batt ? ON : OFF);
-        if (battLight != null) battLight.ChangeAnimationState(batt ? ON : OFF);
-        if (apuAnim != null) apuAnim.ChangeAnimationState(apu ? ON : OFF);
-        if (apuLight != null) apuLight.ChangeAnimationState(apu ? ON : OFF);
-        if (armAnim != null) armAnim.ChangeAnimationState(arm ? ON : OFF);
+        electrics.SubscribeEvents();
     }
 
     private void OnDisable()
     {
-        //Disconnecting Switches
-        if (battSwitch != null)
-            battSwitch.OnSwitchPressed -= OnBattSwitchPressedHandler;
-        if (apuSwitch != null)
-            apuSwitch.OnSwitchPressed -= OnAPUSwitchPressedHandler;
-        if (armSwitch != null)
-            armSwitch.OnSwitchPressed -= OnARMSwitchPressedHandler;
+        electrics.UnsubscribeEvents();
+        if (initialized) electrics.Shutdown();
     }
 
-    void OnBattSwitchPressedHandler()
+    private void Start()
     {
-        batt = !batt;
-        if (battAnim != null) battAnim.ChangeAnimationState(batt ? ON : OFF);
-        if (battLight != null) battLight.ChangeAnimationState(batt ? ON : OFF);
+        fuel.Initialize(transform);
+
+        foreach (MonoBehaviour component in electricalConsumers)
+        {
+            if (component == null) continue;
+
+            if (component is IElectricalConsumer consumer)
+                electrics.RegisterConsumer(consumer);
+            else
+                Debug.LogWarning($"{component.name} does not implement IElectricalConsumer.", component);
+        }
+
+        electrics.Initialize(fuel);
+        initialized = true;
     }
 
-    void OnAPUSwitchPressedHandler()
+    private void Update()
     {
-        apu = !apu;
-        if (battAnim != null) apuAnim.ChangeAnimationState(apu ? ON : OFF);
-        if (battLight != null) apuLight.ChangeAnimationState(apu ? ON : OFF);
-    }
-
-    void OnARMSwitchPressedHandler()
-    {
-        arm = !arm;
-        if (armAnim != null) armAnim.ChangeAnimationState(arm ? ON : OFF);
-    }
-
-    // Update is called once per frame
-
-    void Update()
-    {
-
+        // Refresh fuel availability before the electrical system requests fuel.
+        fuel.Update(transform.rotation);
+        electrics.UpdateElectricalSystem(Time.deltaTime);
     }
 }

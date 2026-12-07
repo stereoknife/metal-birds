@@ -73,7 +73,7 @@ public class Animated : MonoBehaviour
         ////play animation
         //animator.Play(newState,-1);
         ////reassign current state
-        //currentState = newState;
+        currentState = newState == "on" || newState == "blinking" ? newState : "off";
     }
 
     private void OnDestroy()
